@@ -1,3 +1,5 @@
+import type { NpcEntity } from './dialogue';
+
 export type TileType = 'grass' | 'path' | 'water' | 'tree' | 'house' | 'portal';
 
 export type MapId = 'starter_village' | 'outskirts_forest';
@@ -29,6 +31,7 @@ export interface GameMap {
   spawn: TilePosition;
   tiles: readonly (readonly TileType[])[];
   portals: readonly Portal[];
+  npcs: readonly NpcEntity[];
 }
 
 export const SOLID_TILES: ReadonlySet<TileType> = new Set<TileType>([

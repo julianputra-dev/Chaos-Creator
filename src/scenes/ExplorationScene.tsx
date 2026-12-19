@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
+import { DialogBox } from '../components/DialogBox';
 import { getMapById } from '../data/maps';
+import { findInteractableNpc } from '../engine/exploration/movement';
 import { Camera } from '../renderer/Camera';
 import {
   EXPLORATION_VIEWPORT_HEIGHT,
@@ -23,6 +25,8 @@ const KEY_TO_DIRECTION: Record<string, Direction> = {
   KeyD: 'right',
 };
 
+const INTERACT_KEYS = new Set(['Space', 'Enter', 'KeyE']);
+
 interface StepAnimation {
   active: boolean;
   fromX: number;
@@ -34,12 +38,17 @@ interface StepAnimation {
 
 export function ExplorationScene() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const currentScene = useGameStore((state) => state.currentScene);
   const currentMapId = useGameStore((state) => state.currentMapId);
   const playerPosition = useGameStore((state) => state.playerPosition);
   const playerFacing = useGameStore((state) => state.playerFacing);
   const setScene = useGameStore((state) => state.setScene);
 
   const currentMap = getMapById(currentMapId);
+  const nearbyNpc =
+    currentScene === 'EXPLORATION'
+      ? findInteractableNpc(currentMap, playerPosition, playerFacing)
+      : null;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -71,6 +80,30 @@ export function ExplorationScene() {
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      const state = useGameStore.getState();
+
+      // Kunci total input gerakan & interaksi peta saat berada di scene DIALOGUE
+      if (state.currentScene !== 'EXPLORATION') {
+        pressedDirections.length = 0;
+        return;
+      }
+
+      if (INTERACT_KEYS.has(event.code)) {
+        if (event.repeat || stepAnim.active) return;
+        const activeMap = getMapById(state.currentMapId);
+        const npc = findInteractableNpc(
+          activeMap,
+          state.playerPosition,
+          state.playerFacing,
+        );
+        if (npc) {
+          event.preventDefault();
+          pressedDirections.length = 0;
+          state.startDialogue(npc);
+        }
+        return;
+      }
+
       const direction = KEY_TO_DIRECTION[event.code];
       if (!direction) return;
 
@@ -103,6 +136,7 @@ export function ExplorationScene() {
 
     const loop = (now: number) => {
       const elapsedSeconds = (now - startTime) / 1000;
+      const currentState = useGameStore.getState();
 
       // Selesaikan animasi langkah jika waktunya sudah tercapai
       if (stepAnim.active && now - stepAnim.startedAt >= STEP_DURATION_MS) {
@@ -111,22 +145,30 @@ export function ExplorationScene() {
         stepAnim.fromY = stepAnim.toY;
       }
 
-      // Proses input gerakan berikutnya jika tidak sedang melangkah
-      if (!stepAnim.active && pressedDirections.length > 0 && now >= blockedUntil) {
+      // Pastikan gerakan terkunci ketika dialog sedang aktif
+      if (currentState.currentScene !== 'EXPLORATION') {
+        pressedDirections.length = 0;
+      }
+
+      // Proses input gerakan berikutnya hanya saat EXPLORATION dan tidak sedang melangkah
+      if (
+        currentState.currentScene === 'EXPLORATION' &&
+        !stepAnim.active &&
+        pressedDirections.length > 0 &&
+        now >= blockedUntil
+      ) {
         const activeDirection = pressedDirections[pressedDirections.length - 1];
         if (activeDirection) {
-          const prevState = useGameStore.getState();
-          const prevMap = getMapById(prevState.currentMapId);
-          const prevWorldX = prevState.playerPosition.x * prevMap.tileSize;
-          const prevWorldY = prevState.playerPosition.y * prevMap.tileSize;
+          const prevMap = getMapById(currentState.currentMapId);
+          const prevWorldX = currentState.playerPosition.x * prevMap.tileSize;
+          const prevWorldY = currentState.playerPosition.y * prevMap.tileSize;
 
-          const result = prevState.movePlayer(activeDirection);
+          const result = currentState.movePlayer(activeDirection);
           const nextMap = getMapById(result.mapId);
           const nextWorldX = result.position.x * nextMap.tileSize;
           const nextWorldY = result.position.y * nextMap.tileSize;
 
           if (result.portalTriggered) {
-            // Transisi instan ke titik spawn peta tujuan
             stepAnim.active = false;
             stepAnim.fromX = nextWorldX;
             stepAnim.fromY = nextWorldY;
@@ -149,7 +191,6 @@ export function ExplorationScene() {
       const state = useGameStore.getState();
       const activeMap = getMapById(state.currentMapId);
 
-      // Hitung posisi visual piksel karakter
       let visualWorldX = state.playerPosition.x * activeMap.tileSize;
       let visualWorldY = state.playerPosition.y * activeMap.tileSize;
 
@@ -171,6 +212,15 @@ export function ExplorationScene() {
         activeMap.height * activeMap.tileSize,
       );
 
+      const interactableNpc =
+        state.currentScene === 'EXPLORATION'
+          ? findInteractableNpc(
+              activeMap,
+              state.playerPosition,
+              state.playerFacing,
+            )
+          : null;
+
       renderer.render(
         ctx,
         activeMap,
@@ -182,6 +232,7 @@ export function ExplorationScene() {
           isMoving: stepAnim.active,
         },
         elapsedSeconds,
+        interactableNpc?.id ?? null,
       );
 
       animationFrameId = window.requestAnimationFrame(loop);
@@ -219,7 +270,8 @@ export function ExplorationScene() {
             <button
               type="button"
               onClick={() => setScene('TITLE_SCREEN')}
-              className="px-3 py-1.5 font-pixel text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-100 border-2 border-slate-500 cursor-pointer transition-colors"
+              disabled={currentScene === 'DIALOGUE'}
+              className="px-3 py-1.5 font-pixel text-[10px] bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-100 border-2 border-slate-500 cursor-pointer transition-colors"
             >
               Title Screen
             </button>
@@ -265,12 +317,23 @@ export function ExplorationScene() {
                 Portal
               </span>
             </div>
-            <span className="text-emerald-400">
-              Gerak: WASD / Panah &bull; Portal ungu: pindah peta
-            </span>
+
+            {nearbyNpc ? (
+              <span className="text-amber-300">
+                Tekan Space / Enter / E — Bicara dengan {nearbyNpc.name} (
+                {nearbyNpc.title})
+              </span>
+            ) : (
+              <span className="text-emerald-400">
+                Gerak: WASD / Panah &bull; Interaksi NPC: Space / Enter / E
+              </span>
+            )}
           </div>
         </section>
       </div>
+
+      {/* Overlay DialogBox JRPG saat currentScene === 'DIALOGUE' */}
+      {currentScene === 'DIALOGUE' && <DialogBox />}
     </main>
   );
 }

@@ -7,6 +7,7 @@ export function App() {
 
   switch (currentScene) {
     case 'EXPLORATION':
+    case 'DIALOGUE':
       return <ExplorationScene />;
     case 'TITLE_SCREEN':
     default:

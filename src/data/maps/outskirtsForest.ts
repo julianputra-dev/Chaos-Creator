@@ -51,4 +51,5 @@ export const outskirtsForestMap: GameMap = {
       label: 'Kembali ke Desa Awal',
     },
   ],
+  npcs: [],
 };

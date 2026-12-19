@@ -1,3 +1,4 @@
+import type { NpcEntity, NpcSpriteStyle } from '../types/dialogue';
 import type { Direction, GameMap, TileType } from '../types/map';
 import type { Camera } from './Camera';
 
@@ -96,6 +97,80 @@ const PLAYER_PALETTE: Record<string, string> = {
   '7': '#a855f7',
   '8': '#1e293b',
 };
+
+const NPC_SPRITE_16X16: readonly string[] = [
+  '.....11111......',
+  '....1222221.....',
+  '...122222221....',
+  '...123333321....',
+  '...134333431....',
+  '....3333333.....',
+  '...555666555....',
+  '..55667776655...',
+  '..5.6666666.5...',
+  '....6666666.....',
+  '....8866688.....',
+  '....88...88.....',
+  '....88...88.....',
+  '...111...111....',
+  '................',
+  '................',
+];
+
+const NPC_PALETTES: Record<NpcSpriteStyle, Record<string, string>> = {
+  guild_receptionist: {
+    '1': '#4c0519',
+    '2': '#f472b6', // pink anime hair
+    '3': '#fde68a', // skin
+    '4': '#0f172a', // eyes
+    '5': '#059669', // emerald guild cape
+    '6': '#10b981', // guild uniform
+    '7': '#fbbf24', // gold ribbon
+    '8': '#064e3b', // skirt/boots
+  },
+  village_chief: {
+    '1': '#292524',
+    '2': '#e2e8f0', // silver hair
+    '3': '#fde68a', // skin
+    '4': '#1e293b', // eyes
+    '5': '#92400e', // elder shawl
+    '6': '#d97706', // warm robe
+    '7': '#fef3c7', // beard/trim
+    '8': '#451a03', // boots
+  },
+  gate_guard: {
+    '1': '#0f172a',
+    '2': '#94a3b8', // steel helmet
+    '3': '#fde68a', // skin
+    '4': '#0f172a', // eyes
+    '5': '#1d4ed8', // blue guard cape
+    '6': '#cbd5e1', // steel armor
+    '7': '#f59e0b', // gold crest
+    '8': '#334155', // greaves
+  },
+};
+
+function drawPixelSprite(
+  ctx: CanvasRenderingContext2D,
+  sprite: readonly string[],
+  palette: Record<string, string>,
+  sx: number,
+  sy: number,
+  yOffset: number,
+): void {
+  for (let row = 0; row < sprite.length; row++) {
+    const line = sprite[row];
+    if (!line) continue;
+    for (let col = 0; col < line.length; col++) {
+      const ch = line[col];
+      if (!ch || ch === '.') continue;
+      const color = palette[ch];
+      if (!color) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(sx + col, sy + row + yOffset, 1, 1);
+    }
+  }
+}
 
 function drawGrassTile(
   ctx: CanvasRenderingContext2D,
@@ -288,6 +363,35 @@ function drawTile(
   }
 }
 
+function drawNpcPlaceholder(
+  ctx: CanvasRenderingContext2D,
+  npc: NpcEntity,
+  sx: number,
+  sy: number,
+  isHighlighted: boolean,
+  elapsedSeconds: number,
+): void {
+  // Bayangan kaki
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.fillRect(sx + 3, sy + 13, 10, 2);
+
+  const palette = NPC_PALETTES[npc.spriteStyle];
+  const idleBob = Math.floor(elapsedSeconds * 1.5 + npc.position.x) % 2;
+  drawPixelSprite(ctx, NPC_SPRITE_16X16, palette, sx, sy, idleBob - 1);
+
+  // Indikator gelembung interaksi '!' saat pemain berada di dekat NPC
+  if (isHighlighted) {
+    const bubbleY = sy - 9 + (Math.floor(elapsedSeconds * 4) % 2);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(sx + 4, bubbleY, 8, 8);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(sx + 5, bubbleY + 1, 6, 6);
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(sx + 7, bubbleY + 2, 2, 2);
+    ctx.fillRect(sx + 7, bubbleY + 5, 2, 1);
+  }
+}
+
 function drawPlayerPlaceholder(
   ctx: CanvasRenderingContext2D,
   sx: number,
@@ -298,27 +402,14 @@ function drawPlayerPlaceholder(
 ): void {
   const sprite = PLAYER_SPRITES[facing];
 
-  // Bayangan kaki
   ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
   ctx.fillRect(sx + 3, sy + 13, 10, 2);
 
-  // Pantulan langkah saat berjalan atau idle halus saat diam
   const bob = isMoving
     ? -(Math.floor(elapsedSeconds * 14) % 2)
     : Math.floor(elapsedSeconds * 2) % 2;
 
-  for (let row = 0; row < sprite.length; row++) {
-    const line = sprite[row];
-    if (!line) continue;
-    for (let col = 0; col < line.length; col++) {
-      const ch = line[col];
-      if (!ch || ch === '.') continue;
-      const color = PLAYER_PALETTE[ch];
-      if (!color) continue;
-      ctx.fillStyle = color;
-      ctx.fillRect(sx + col, sy + row + bob - 1, 1, 1);
-    }
-  }
+  drawPixelSprite(ctx, sprite, PLAYER_PALETTE, sx, sy, bob - 1);
 }
 
 /**
@@ -332,6 +423,7 @@ export class TilemapRenderer {
     camera: Camera,
     player: PlayerRenderState,
     elapsedSeconds: number,
+    interactableNpcId: string | null = null,
   ): void {
     ctx.imageSmoothingEnabled = false;
 
@@ -368,6 +460,33 @@ export class TilemapRenderer {
       }
     }
 
+    // Urutkan NPC dan pemain berdasarkan posisi Y agar tumpang tindih terlihat natural
+    const npcsBehind: NpcEntity[] = [];
+    const npcsInFront: NpcEntity[] = [];
+
+    for (const npc of map.npcs) {
+      if (npc.position.y * map.tileSize <= player.worldY) {
+        npcsBehind.push(npc);
+      } else {
+        npcsInFront.push(npc);
+      }
+    }
+
+    for (const npc of npcsBehind) {
+      const npcScreen = camera.worldToScreen(
+        npc.position.x * map.tileSize,
+        npc.position.y * map.tileSize,
+      );
+      drawNpcPlaceholder(
+        ctx,
+        npc,
+        npcScreen.x,
+        npcScreen.y,
+        interactableNpcId === npc.id,
+        elapsedSeconds,
+      );
+    }
+
     const playerScreen = camera.worldToScreen(player.worldX, player.worldY);
     drawPlayerPlaceholder(
       ctx,
@@ -377,5 +496,20 @@ export class TilemapRenderer {
       player.isMoving,
       elapsedSeconds,
     );
+
+    for (const npc of npcsInFront) {
+      const npcScreen = camera.worldToScreen(
+        npc.position.x * map.tileSize,
+        npc.position.y * map.tileSize,
+      );
+      drawNpcPlaceholder(
+        ctx,
+        npc,
+        npcScreen.x,
+        npcScreen.y,
+        interactableNpcId === npc.id,
+        elapsedSeconds,
+      );
+    }
   }
 }

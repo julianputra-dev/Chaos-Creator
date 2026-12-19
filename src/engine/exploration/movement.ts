@@ -1,3 +1,4 @@
+import type { NpcEntity } from '../../types/dialogue';
 import {
   isTileSolid,
   type Direction,
@@ -22,6 +23,8 @@ const DIRECTION_DELTAS: Record<Direction, TilePosition> = {
   right: { x: 1, y: 0 },
 };
 
+const ALL_DIRECTIONS: readonly Direction[] = ['up', 'down', 'left', 'right'];
+
 export function isWithinMapBounds(
   map: GameMap,
   pos: TilePosition,
@@ -34,6 +37,17 @@ export function isWithinMapBounds(
   );
 }
 
+export function findNpcAt(
+  map: GameMap,
+  pos: TilePosition,
+): NpcEntity | null {
+  return (
+    map.npcs.find(
+      (npc) => npc.position.x === pos.x && npc.position.y === pos.y,
+    ) ?? null
+  );
+}
+
 export function canWalkTo(map: GameMap, pos: TilePosition): boolean {
   if (!isWithinMapBounds(map, pos)) {
     return false;
@@ -42,7 +56,13 @@ export function canWalkTo(map: GameMap, pos: TilePosition): boolean {
   if (!tile) {
     return false;
   }
-  return !isTileSolid(tile);
+  if (isTileSolid(tile)) {
+    return false;
+  }
+  if (findNpcAt(map, pos)) {
+    return false;
+  }
+  return true;
 }
 
 export function findPortalAt(
@@ -56,9 +76,43 @@ export function findPortalAt(
 }
 
 /**
+ * Mencari NPC yang bisa diajak bicara:
+ * Prioritas 1: tepat di depan arah hadap pemain.
+ * Prioritas 2: NPC yang berada di tile bersebelahan (atas/bawah/kiri/kanan).
+ */
+export function findInteractableNpc(
+  map: GameMap,
+  playerPosition: TilePosition,
+  facing: Direction,
+): NpcEntity | null {
+  const frontDelta = DIRECTION_DELTAS[facing];
+  const frontNpc = findNpcAt(map, {
+    x: playerPosition.x + frontDelta.x,
+    y: playerPosition.y + frontDelta.y,
+  });
+  if (frontNpc) {
+    return frontNpc;
+  }
+
+  for (const dir of ALL_DIRECTIONS) {
+    if (dir === facing) continue;
+    const delta = DIRECTION_DELTAS[dir];
+    const adjacentNpc = findNpcAt(map, {
+      x: playerPosition.x + delta.x,
+      y: playerPosition.y + delta.y,
+    });
+    if (adjacentNpc) {
+      return adjacentNpc;
+    }
+  }
+
+  return null;
+}
+
+/**
  * Pure game logic untuk memproses 1 langkah pergerakan karakter pada peta:
  * 1. Mengecek batas peta
- * 2. Mengecek kolisi tile solid (pohon, rumah, air)
+ * 2. Mengecek kolisi tile solid (pohon, rumah, air) dan kolisi NPC
  * 3. Mengecek pemicu portal perpindahan antar peta
  */
 export function attemptMove(

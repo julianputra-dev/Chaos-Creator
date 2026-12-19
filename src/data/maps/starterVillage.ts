@@ -1,4 +1,5 @@
 import { parseTileLayout, type GameMap } from '../../types/map';
+import { STARTER_VILLAGE_NPCS } from '../story/chapter1Dialogues';
 
 // Legenda: '.' = rumput, '=' = jalan, '~' = air, 'T' = pohon, 'H' = rumah, 'P' = portal
 const STARTER_VILLAGE_LAYOUT: readonly string[] = [
@@ -51,4 +52,5 @@ export const starterVillageMap: GameMap = {
       label: 'Menuju Hutan Pinggiran',
     },
   ],
+  npcs: STARTER_VILLAGE_NPCS,
 };
