@@ -7,11 +7,36 @@ import {
   TilemapRenderer,
 } from '../renderer/TilemapRenderer';
 import { useGameStore } from '../stores/useGameStore';
+import type { Direction } from '../types/map';
+
+const STEP_DURATION_MS = 135;
+const BLOCKED_COOLDOWN_MS = 120;
+
+const KEY_TO_DIRECTION: Record<string, Direction> = {
+  ArrowUp: 'up',
+  KeyW: 'up',
+  ArrowDown: 'down',
+  KeyS: 'down',
+  ArrowLeft: 'left',
+  KeyA: 'left',
+  ArrowRight: 'right',
+  KeyD: 'right',
+};
+
+interface StepAnimation {
+  active: boolean;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  startedAt: number;
+}
 
 export function ExplorationScene() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const currentMapId = useGameStore((state) => state.currentMapId);
   const playerPosition = useGameStore((state) => state.playerPosition);
+  const playerFacing = useGameStore((state) => state.playerFacing);
   const setScene = useGameStore((state) => state.setScene);
 
   const currentMap = getMapById(currentMapId);
@@ -30,30 +55,147 @@ export function ExplorationScene() {
     );
     const renderer = new TilemapRenderer();
 
+    const pressedDirections: Direction[] = [];
+    let blockedUntil = 0;
+
+    const initialState = useGameStore.getState();
+    const initialMap = getMapById(initialState.currentMapId);
+
+    const stepAnim: StepAnimation = {
+      active: false,
+      fromX: initialState.playerPosition.x * initialMap.tileSize,
+      fromY: initialState.playerPosition.y * initialMap.tileSize,
+      toX: initialState.playerPosition.x * initialMap.tileSize,
+      toY: initialState.playerPosition.y * initialMap.tileSize,
+      startedAt: 0,
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const direction = KEY_TO_DIRECTION[event.code];
+      if (!direction) return;
+
+      event.preventDefault();
+      if (!pressedDirections.includes(direction)) {
+        pressedDirections.push(direction);
+      }
+    };
+
+    const handleKeyUp = (event: KeyboardEvent) => {
+      const direction = KEY_TO_DIRECTION[event.code];
+      if (!direction) return;
+
+      const idx = pressedDirections.indexOf(direction);
+      if (idx !== -1) {
+        pressedDirections.splice(idx, 1);
+      }
+    };
+
+    const handleWindowBlur = () => {
+      pressedDirections.length = 0;
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleWindowBlur);
+
     let animationFrameId = 0;
     const startTime = performance.now();
 
     const loop = (now: number) => {
       const elapsedSeconds = (now - startTime) / 1000;
-      const targetWorldX =
-        playerPosition.x * currentMap.tileSize + currentMap.tileSize / 2;
-      const targetWorldY =
-        playerPosition.y * currentMap.tileSize + currentMap.tileSize / 2;
+
+      // Selesaikan animasi langkah jika waktunya sudah tercapai
+      if (stepAnim.active && now - stepAnim.startedAt >= STEP_DURATION_MS) {
+        stepAnim.active = false;
+        stepAnim.fromX = stepAnim.toX;
+        stepAnim.fromY = stepAnim.toY;
+      }
+
+      // Proses input gerakan berikutnya jika tidak sedang melangkah
+      if (!stepAnim.active && pressedDirections.length > 0 && now >= blockedUntil) {
+        const activeDirection = pressedDirections[pressedDirections.length - 1];
+        if (activeDirection) {
+          const prevState = useGameStore.getState();
+          const prevMap = getMapById(prevState.currentMapId);
+          const prevWorldX = prevState.playerPosition.x * prevMap.tileSize;
+          const prevWorldY = prevState.playerPosition.y * prevMap.tileSize;
+
+          const result = prevState.movePlayer(activeDirection);
+          const nextMap = getMapById(result.mapId);
+          const nextWorldX = result.position.x * nextMap.tileSize;
+          const nextWorldY = result.position.y * nextMap.tileSize;
+
+          if (result.portalTriggered) {
+            // Transisi instan ke titik spawn peta tujuan
+            stepAnim.active = false;
+            stepAnim.fromX = nextWorldX;
+            stepAnim.fromY = nextWorldY;
+            stepAnim.toX = nextWorldX;
+            stepAnim.toY = nextWorldY;
+            blockedUntil = now + BLOCKED_COOLDOWN_MS;
+          } else if (result.moved) {
+            stepAnim.active = true;
+            stepAnim.fromX = prevWorldX;
+            stepAnim.fromY = prevWorldY;
+            stepAnim.toX = nextWorldX;
+            stepAnim.toY = nextWorldY;
+            stepAnim.startedAt = now;
+          } else {
+            blockedUntil = now + BLOCKED_COOLDOWN_MS;
+          }
+        }
+      }
+
+      const state = useGameStore.getState();
+      const activeMap = getMapById(state.currentMapId);
+
+      // Hitung posisi visual piksel karakter
+      let visualWorldX = state.playerPosition.x * activeMap.tileSize;
+      let visualWorldY = state.playerPosition.y * activeMap.tileSize;
+
+      if (stepAnim.active) {
+        const progress = Math.min(
+          1,
+          (now - stepAnim.startedAt) / STEP_DURATION_MS,
+        );
+        visualWorldX =
+          stepAnim.fromX + (stepAnim.toX - stepAnim.fromX) * progress;
+        visualWorldY =
+          stepAnim.fromY + (stepAnim.toY - stepAnim.fromY) * progress;
+      }
 
       camera.follow(
-        targetWorldX,
-        targetWorldY,
-        currentMap.width * currentMap.tileSize,
-        currentMap.height * currentMap.tileSize,
+        visualWorldX + activeMap.tileSize / 2,
+        visualWorldY + activeMap.tileSize / 2,
+        activeMap.width * activeMap.tileSize,
+        activeMap.height * activeMap.tileSize,
       );
 
-      renderer.render(ctx, currentMap, camera, playerPosition, elapsedSeconds);
+      renderer.render(
+        ctx,
+        activeMap,
+        camera,
+        {
+          worldX: Math.round(visualWorldX),
+          worldY: Math.round(visualWorldY),
+          facing: state.playerFacing,
+          isMoving: stepAnim.active,
+        },
+        elapsedSeconds,
+      );
+
       animationFrameId = window.requestAnimationFrame(loop);
     };
 
     animationFrameId = window.requestAnimationFrame(loop);
-    return () => window.cancelAnimationFrame(animationFrameId);
-  }, [currentMap, playerPosition]);
+
+    return () => {
+      window.cancelAnimationFrame(animationFrameId);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
+  }, []);
 
   return (
     <main className="min-h-screen w-full flex flex-col items-center justify-center p-4 sm:p-6 bg-[#0b0d17] text-slate-100">
@@ -71,7 +213,8 @@ export function ExplorationScene() {
 
           <div className="flex items-center gap-3">
             <span className="text-lg text-slate-400">
-              Pos: ({playerPosition.x}, {playerPosition.y})
+              Pos: ({playerPosition.x}, {playerPosition.y}) &bull; Arah:{' '}
+              <span className="text-amber-200 uppercase">{playerFacing}</span>
             </span>
             <button
               type="button"
@@ -123,8 +266,7 @@ export function ExplorationScene() {
               </span>
             </div>
             <span className="text-emerald-400">
-              {EXPLORATION_VIEWPORT_WIDTH}x{EXPLORATION_VIEWPORT_HEIGHT}px •
-              Crisp Pixel
+              Gerak: WASD / Panah &bull; Portal ungu: pindah peta
             </span>
           </div>
         </section>

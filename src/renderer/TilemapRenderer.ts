@@ -1,27 +1,90 @@
-import type { GameMap, TilePosition, TileType } from '../types/map';
+import type { Direction, GameMap, TileType } from '../types/map';
 import type { Camera } from './Camera';
 
 export const EXPLORATION_VIEWPORT_WIDTH = 320;
 export const EXPLORATION_VIEWPORT_HEIGHT = 180;
 
-const PLAYER_SPRITE_16X16: readonly string[] = [
-  '.....11111......',
-  '....1222221.....',
-  '...122222221....',
-  '...123333321....',
-  '...134333431....',
-  '....3333333.....',
-  '...555666555....',
-  '..55667776655...',
-  '..5.6677766.5...',
-  '....6666666.....',
-  '....8866688.....',
-  '....88...88.....',
-  '....88...88.....',
-  '...111...111....',
-  '................',
-  '................',
-];
+export interface PlayerRenderState {
+  worldX: number;
+  worldY: number;
+  facing: Direction;
+  isMoving: boolean;
+}
+
+const PLAYER_SPRITES: Record<Direction, readonly string[]> = {
+  down: [
+    '.....11111......',
+    '....1222221.....',
+    '...122222221....',
+    '...123333321....',
+    '...134333431....',
+    '....3333333.....',
+    '...555666555....',
+    '..55667776655...',
+    '..5.6677766.5...',
+    '....6666666.....',
+    '....8866688.....',
+    '....88...88.....',
+    '....88...88.....',
+    '...111...111....',
+    '................',
+    '................',
+  ],
+  up: [
+    '.....11111......',
+    '....1222221.....',
+    '...122222221....',
+    '...122222221....',
+    '...122222221....',
+    '....1222221.....',
+    '...555555555....',
+    '..55555555555...',
+    '..5.5555555.5...',
+    '....5555555.....',
+    '....8855588.....',
+    '....88...88.....',
+    '....88...88.....',
+    '...111...111....',
+    '................',
+    '................',
+  ],
+  left: [
+    '.....11111......',
+    '....1222221.....',
+    '...122222221....',
+    '...133322221....',
+    '...143332221....',
+    '....3333221.....',
+    '....5566555.....',
+    '....56676555....',
+    '....56666555....',
+    '.....666665.....',
+    '.....88688......',
+    '.....88.88......',
+    '.....88.88......',
+    '....111.111.....',
+    '................',
+    '................',
+  ],
+  right: [
+    '......11111.....',
+    '.....1222221....',
+    '....122222221...',
+    '....122223331...',
+    '....122233341...',
+    '.....1223333....',
+    '.....5556655....',
+    '....55567665....',
+    '....55566665....',
+    '.....566666.....',
+    '......88688.....',
+    '......88.88.....',
+    '......88.88.....',
+    '.....111.111....',
+    '................',
+    '................',
+  ],
+};
 
 const PLAYER_PALETTE: Record<string, string> = {
   '1': '#1e1b4b',
@@ -42,11 +105,9 @@ function drawGrassTile(
   row: number,
   size: number,
 ): void {
-  // Base rumput hijau cerah 16-bit
   ctx.fillStyle = (col + row) % 2 === 0 ? '#2f8f46' : '#2b8541';
   ctx.fillRect(sx, sy, size, size);
 
-  // Helai rumput kecil deterministik
   const hash = (col * 31 + row * 17) % 11;
   ctx.fillStyle = '#43aa58';
   ctx.fillRect(sx + 2 + (hash % 4), sy + 3, 1, 2);
@@ -55,7 +116,6 @@ function drawGrassTile(
   ctx.fillStyle = '#1f6b33';
   ctx.fillRect(sx + 6, sy + 12, 2, 1);
 
-  // Sesekali bunga liar kecil agar peta terasa hidup
   if ((col * 13 + row * 7) % 19 === 0) {
     ctx.fillStyle = '#fef08a';
     ctx.fillRect(sx + 11, sy + 4, 2, 2);
@@ -72,11 +132,9 @@ function drawPathTile(
   row: number,
   size: number,
 ): void {
-  // Base jalan tanah/batu hangat
   ctx.fillStyle = '#c49a6c';
   ctx.fillRect(sx, sy, size, size);
 
-  // Tekstur batu & kerikil
   ctx.fillStyle = '#d8b48a';
   ctx.fillRect(sx + 2, sy + 2, 4, 2);
   ctx.fillRect(sx + 9, sy + 9, 4, 3);
@@ -98,15 +156,12 @@ function drawWaterTile(
   size: number,
   elapsedSeconds: number,
 ): void {
-  // Base air biru dalam
   ctx.fillStyle = '#1d4ed8';
   ctx.fillRect(sx, sy, size, size);
 
-  // Lapisan air lebih terang
   ctx.fillStyle = '#2563eb';
   ctx.fillRect(sx + 1, sy + 1, size - 2, size - 2);
 
-  // Riak air beranimasi lembut (integer pixel)
   const waveShift = Math.floor(elapsedSeconds * 2 + col + row) % 4;
   ctx.fillStyle = '#60a5fa';
   ctx.fillRect(sx + 2 + waveShift, sy + 4, 4, 1);
@@ -124,20 +179,16 @@ function drawTreeTile(
   row: number,
   size: number,
 ): void {
-  // Alas rumput di bawah pohon
   drawGrassTile(ctx, sx, sy, col, row, size);
 
-  // Bayangan pohon
   ctx.fillStyle = '#14532d';
   ctx.fillRect(sx + 3, sy + 13, 10, 2);
 
-  // Batang kayu
   ctx.fillStyle = '#5c3a21';
   ctx.fillRect(sx + 6, sy + 10, 4, 5);
   ctx.fillStyle = '#7c4d2b';
   ctx.fillRect(sx + 7, sy + 10, 1, 4);
 
-  // Tajuk daun berlapis (outline gelap -> hijau tua -> hijau terang)
   ctx.fillStyle = '#0f3d20';
   ctx.fillRect(sx + 2, sy + 2, 12, 9);
   ctx.fillRect(sx + 4, sy + 1, 8, 11);
@@ -157,7 +208,6 @@ function drawHouseTile(
   sy: number,
   size: number,
 ): void {
-  // Atap genteng merah RPG klasik (bagian atas)
   ctx.fillStyle = '#7f1d1d';
   ctx.fillRect(sx, sy, size, 8);
   ctx.fillStyle = '#b91c1c';
@@ -166,13 +216,11 @@ function drawHouseTile(
   ctx.fillRect(sx + 1, sy + 2, size - 2, 2);
   ctx.fillRect(sx + 1, sy + 5, size - 2, 1);
 
-  // Dinding rumah krem + rangka kayu (bagian bawah)
   ctx.fillStyle = '#78350f';
   ctx.fillRect(sx, sy + 8, size, 8);
   ctx.fillStyle = '#fef3c7';
   ctx.fillRect(sx + 1, sy + 9, size - 2, 6);
 
-  // Jendela biru terang + pintu kayu kecil
   ctx.fillStyle = '#451a03';
   ctx.fillRect(sx + 2, sy + 10, 4, 4);
   ctx.fillStyle = '#38bdf8';
@@ -195,10 +243,8 @@ function drawPortalTile(
   size: number,
   elapsedSeconds: number,
 ): void {
-  // Alas jalan
   drawPathTile(ctx, sx, sy, col, row, size);
 
-  // Efek portal ungu Chaos yang berkedip halus
   const pulse = Math.floor(elapsedSeconds * 3) % 2 === 0;
   ctx.fillStyle = pulse ? '#9333ea' : '#7e22ce';
   ctx.fillRect(sx + 2, sy + 2, size - 4, size - 4);
@@ -246,17 +292,23 @@ function drawPlayerPlaceholder(
   ctx: CanvasRenderingContext2D,
   sx: number,
   sy: number,
+  facing: Direction,
+  isMoving: boolean,
   elapsedSeconds: number,
 ): void {
+  const sprite = PLAYER_SPRITES[facing];
+
   // Bayangan kaki
   ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
   ctx.fillRect(sx + 3, sy + 13, 10, 2);
 
-  // Idle bob 1px
-  const bob = Math.floor(elapsedSeconds * 2) % 2;
+  // Pantulan langkah saat berjalan atau idle halus saat diam
+  const bob = isMoving
+    ? -(Math.floor(elapsedSeconds * 14) % 2)
+    : Math.floor(elapsedSeconds * 2) % 2;
 
-  for (let row = 0; row < PLAYER_SPRITE_16X16.length; row++) {
-    const line = PLAYER_SPRITE_16X16[row];
+  for (let row = 0; row < sprite.length; row++) {
+    const line = sprite[row];
     if (!line) continue;
     for (let col = 0; col < line.length; col++) {
       const ch = line[col];
@@ -278,12 +330,11 @@ export class TilemapRenderer {
     ctx: CanvasRenderingContext2D,
     map: GameMap,
     camera: Camera,
-    playerTile: TilePosition,
+    player: PlayerRenderState,
     elapsedSeconds: number,
   ): void {
     ctx.imageSmoothingEnabled = false;
 
-    // Bersihkan latar belakang
     ctx.fillStyle = '#0b0d17';
     ctx.fillRect(0, 0, camera.viewportWidth, camera.viewportHeight);
 
@@ -293,7 +344,6 @@ export class TilemapRenderer {
       map.height,
     );
 
-    // Gambar hanya tile yang terlihat di viewport kamera
     for (let row = bounds.startRow; row <= bounds.endRow; row++) {
       const tileRow = map.tiles[row];
       if (!tileRow) continue;
@@ -318,11 +368,14 @@ export class TilemapRenderer {
       }
     }
 
-    // Gambar sprite protagonis di posisi tile aktif
-    const playerScreen = camera.worldToScreen(
-      playerTile.x * map.tileSize,
-      playerTile.y * map.tileSize,
+    const playerScreen = camera.worldToScreen(player.worldX, player.worldY);
+    drawPlayerPlaceholder(
+      ctx,
+      playerScreen.x,
+      playerScreen.y,
+      player.facing,
+      player.isMoving,
+      elapsedSeconds,
     );
-    drawPlayerPlaceholder(ctx, playerScreen.x, playerScreen.y, elapsedSeconds);
   }
 }
