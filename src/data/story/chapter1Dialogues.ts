@@ -1,4 +1,7 @@
+import { hasStoryFlag } from '../../engine/quest/QuestEngine';
 import type { DialogueScript, NpcEntity } from '../../types/dialogue';
+import type { StoryState } from '../../types/quest';
+import { STORY_FLAGS } from './chapter1Quests';
 
 export const CHAPTER1_DIALOGUES: Record<string, DialogueScript> = {
   guild_receptionist_intro: {
@@ -20,13 +23,30 @@ export const CHAPTER1_DIALOGUES: Record<string, DialogueScript> = {
         speakerName: 'Aria',
         speakerTitle: 'Resepsionis Guild',
         portraitId: 'guild_receptionist',
-        text: 'Pantas saja! Dalam arsip kuno Guild, sosok dari dunia lain yang membawa resonansi seperti itu disebut "Chaos Creator".',
+        text: 'Dalam arsip kuno Guild, sosok dari dunia lain yang membawa resonansi seperti itu disebut "Chaos Creator"!',
       },
       {
         speakerName: 'Aria',
         speakerTitle: 'Resepsionis Guild',
         portraitId: 'guild_receptionist',
-        text: 'Jangan buru-buru dulu—tenangkan dirimu, kenali Desa Awal, dan bicaralah dengan Kepala Desa Aldric jika kamu ingin memahami dunia Aethelgard.',
+        text: 'Baiklah, aku akan mendaftarkanmu sebagai petualang resmi! Sebagai Ujian Petualang pertamamu, pergilah ke Hutan Pinggiran di timur dan kalahkan 3 Slime.',
+      },
+    ],
+  },
+  guild_receptionist_trial_active: {
+    id: 'guild_receptionist_trial_active',
+    lines: [
+      {
+        speakerName: 'Aria',
+        speakerTitle: 'Resepsionis Guild',
+        portraitId: 'guild_receptionist',
+        text: 'Ujian Petualangmu sudah aktif! Ikuti jalan utama ke arah timur menuju portal ungu untuk masuk ke Hutan Pinggiran.',
+      },
+      {
+        speakerName: 'Aria',
+        speakerTitle: 'Resepsionis Guild',
+        portraitId: 'guild_receptionist',
+        text: 'Kalahkan 3 Slime di sana lalu lapor kembali padaku. Jika bingung arahnya, tanyakan saja pada Penjaga Gerbang Garrick di timur desa!',
       },
     ],
   },
@@ -55,7 +75,24 @@ export const CHAPTER1_DIALOGUES: Record<string, DialogueScript> = {
         speakerName: 'Tetua Aldric',
         speakerTitle: 'Kepala Desa Awal',
         portraitId: 'village_chief',
-        text: 'Bisa jadi, Nak. Kekuatan Chaos di dalam dirimu mungkin satu-satunya kunci untuk menutupnya. Persiapkan dirimu dengan santai sebelum melangkah ke timur.',
+        text: 'Bisa jadi, Nak. Cobalah bicara dengan Aria di Balai Guild sebelah kanan rumahku dulu agar kamu terdaftar resmi sebagai petualang.',
+      },
+    ],
+  },
+  village_chief_trial_active: {
+    id: 'village_chief_trial_active',
+    lines: [
+      {
+        speakerName: 'Tetua Aldric',
+        speakerTitle: 'Kepala Desa Awal',
+        portraitId: 'village_chief',
+        text: 'Oh, kamu sudah menerima Ujian Petualang dari Aria? Bagus sekali, Nak!',
+      },
+      {
+        speakerName: 'Tetua Aldric',
+        speakerTitle: 'Kepala Desa Awal',
+        portraitId: 'village_chief',
+        text: 'Hutan Pinggiran ada di balik gerbang timur. Tetap tenang dan jangan terburu-buru saat menghadapi para Slime di sana.',
       },
     ],
   },
@@ -72,13 +109,30 @@ export const CHAPTER1_DIALOGUES: Record<string, DialogueScript> = {
         speakerName: 'Garrick',
         speakerTitle: 'Penjaga Gerbang Timur',
         portraitId: 'gate_guard',
-        text: 'Belakangan banyak monster berkeliaran di sana. Kalau kamu hanya ingin melihat-lihat suasana hutan, tetaplah di dekat jalur utama!',
+        text: 'Sebaiknya kamu melapor dulu ke Aria, Resepsionis Guild di tengah desa, sebelum berburu monster di luar gerbang!',
+      },
+    ],
+  },
+  gate_guard_trial_directions: {
+    id: 'gate_guard_trial_directions',
+    lines: [
+      {
+        speakerName: 'Garrick',
+        speakerTitle: 'Penjaga Gerbang Timur',
+        portraitId: 'gate_guard',
+        text: 'Aha! Kamu sudah mendapat tugas Ujian Petualang dari Aria ya? Bagus, sekarang kamu resmi boleh berburu di luar desa!',
+      },
+      {
+        speakerName: 'Garrick',
+        speakerTitle: 'Penjaga Gerbang Timur',
+        portraitId: 'gate_guard',
+        text: 'Petunjuk arah: lurus saja ke kanan melewati portal ungu di sebelahku. Kamu akan langsung tiba di jalur utama Hutan Pinggiran tempat para Slime sering muncul.',
       },
       {
         speakerName: 'Protagonis',
         speakerTitle: 'Pengembara Isekai',
         portraitId: 'protagonist',
-        text: 'Dimengerti, Pak Garrick. Aku akan berhati-hati saat menjelajah.',
+        text: 'Terima kasih petunjuknya, Pak Garrick! Aku segera menuju Hutan Pinggiran.',
       },
     ],
   },
@@ -116,4 +170,28 @@ export const STARTER_VILLAGE_NPCS: readonly NpcEntity[] = [
 
 export function getDialogueById(dialogueId: string): DialogueScript | null {
   return CHAPTER1_DIALOGUES[dialogueId] ?? null;
+}
+
+/**
+ * Memilih naskah dialog NPC secara dinamis berdasarkan progres storyFlags.
+ */
+export function resolveNpcDialogue(
+  npc: NpcEntity,
+  story: StoryState,
+): DialogueScript | null {
+  const trialAccepted = hasStoryFlag(story, STORY_FLAGS.SLIME_TRIAL_ACCEPTED);
+
+  if (trialAccepted) {
+    if (npc.id === 'npc_guild_receptionist') {
+      return getDialogueById('guild_receptionist_trial_active');
+    }
+    if (npc.id === 'npc_gate_guard') {
+      return getDialogueById('gate_guard_trial_directions');
+    }
+    if (npc.id === 'npc_village_chief') {
+      return getDialogueById('village_chief_trial_active');
+    }
+  }
+
+  return getDialogueById(npc.dialogueId);
 }

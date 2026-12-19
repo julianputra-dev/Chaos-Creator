@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { DialogBox } from '../components/DialogBox';
+import { QuestTrackerHUD } from '../components/QuestTrackerHUD';
 import { getMapById } from '../data/maps';
 import { findInteractableNpc } from '../engine/exploration/movement';
 import { Camera } from '../renderer/Camera';
@@ -283,12 +284,15 @@ export function ExplorationScene() {
           aria-label={`Peta ${currentMap.name}`}
           className="rpg-window p-2 sm:p-3 flex flex-col gap-2"
         >
-          <canvas
-            ref={canvasRef}
-            width={EXPLORATION_VIEWPORT_WIDTH}
-            height={EXPLORATION_VIEWPORT_HEIGHT}
-            className="pixel-canvas w-full aspect-[16/9] bg-slate-950 border-2 border-slate-700"
-          />
+          <div className="relative w-full">
+            <canvas
+              ref={canvasRef}
+              width={EXPLORATION_VIEWPORT_WIDTH}
+              height={EXPLORATION_VIEWPORT_HEIGHT}
+              className="pixel-canvas block w-full aspect-[16/9] bg-slate-950 border-2 border-slate-700"
+            />
+            <QuestTrackerHUD />
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-base sm:text-lg text-slate-400">
             <div className="flex flex-wrap items-center gap-3">
