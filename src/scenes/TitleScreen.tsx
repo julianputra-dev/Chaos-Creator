@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   PIXEL_CANVAS_HEIGHT,
   PIXEL_CANVAS_WIDTH,
   renderTitlePlaceholder,
 } from '../renderer/PixelCanvasRenderer';
+import { useGameStore } from '../stores/useGameStore';
 
 export function TitleScreen() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const startNewGame = useGameStore((state) => state.startNewGame);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -30,12 +31,6 @@ export function TitleScreen() {
     return () => window.cancelAnimationFrame(animationFrameId);
   }, []);
 
-  const handleNewGame = () => {
-    setNotice(
-      'Pondasi Fase 0 siap! Eksplorasi peta 2D dan pergerakan karakter akan diimplementasikan di Fase 1.',
-    );
-  };
-
   return (
     <main className="min-h-screen w-full flex flex-col items-center justify-center p-4 sm:p-6 bg-[#0b0d17] text-slate-100">
       <div className="w-full max-w-2xl flex flex-col items-center gap-6">
@@ -49,7 +44,7 @@ export function TitleScreen() {
           </h1>
         </header>
 
-        {/* Pixel Art Canvas Viewport (160x90 scaled 4x -> crisp pixel rendering) */}
+        {/* Pixel Art Canvas Viewport (160x90 scaled -> crisp pixel rendering) */}
         <section
           aria-label="Preview Pixel Art Chaos Creator"
           className="rpg-window p-2 sm:p-3 w-full flex flex-col items-center gap-2"
@@ -61,8 +56,12 @@ export function TitleScreen() {
             className="pixel-canvas w-full aspect-[16/9] bg-slate-950 border-2 border-slate-700"
           />
           <div className="w-full flex items-center justify-between px-1 text-base sm:text-lg text-slate-400">
-            <span>Canvas: {PIXEL_CANVAS_WIDTH}x{PIXEL_CANVAS_HEIGHT}px (Crisp Scale)</span>
-            <span className="text-emerald-400">imageSmoothingEnabled = false</span>
+            <span>
+              Canvas: {PIXEL_CANVAS_WIDTH}x{PIXEL_CANVAS_HEIGHT}px (Crisp Scale)
+            </span>
+            <span className="text-emerald-400">
+              imageSmoothingEnabled = false
+            </span>
           </div>
         </section>
 
@@ -70,7 +69,7 @@ export function TitleScreen() {
         <section className="rpg-window w-full max-w-sm p-4 sm:p-5 flex flex-col items-center gap-3">
           <button
             type="button"
-            onClick={handleNewGame}
+            onClick={startNewGame}
             className="w-full py-3 px-4 font-pixel text-xs sm:text-sm bg-violet-600 hover:bg-violet-500 active:translate-y-0.5 text-white border-2 border-violet-300 shadow-[0_4px_0_#2e1065] cursor-pointer transition-colors"
           >
             &gt; New Game
@@ -83,19 +82,10 @@ export function TitleScreen() {
           >
             Continue (Tersedia di Fase 5)
           </button>
-
-          {notice && (
-            <p
-              role="status"
-              className="mt-1 text-center text-lg leading-snug text-amber-200 bg-slate-900/90 border border-amber-400/50 px-3 py-2 w-full"
-            >
-              {notice}
-            </p>
-          )}
         </section>
 
         <footer className="text-center text-base sm:text-lg text-slate-500">
-          Fase 0: Pondasi Proyek &amp; Setup Pixel Art &bull; 100% Offline
+          Fase 1A: Tilemap &amp; Renderer Peta 2D &bull; 100% Offline
         </footer>
       </div>
     </main>
