@@ -53,4 +53,5 @@ export const starterVillageMap: GameMap = {
     },
   ],
   npcs: STARTER_VILLAGE_NPCS,
+  encounters: [],
 };

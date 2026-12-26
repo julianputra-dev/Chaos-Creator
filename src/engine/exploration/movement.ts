@@ -3,6 +3,7 @@ import {
   isTileSolid,
   type Direction,
   type GameMap,
+  type MapEncounter,
   type MapId,
   type Portal,
   type TilePosition,
@@ -14,6 +15,7 @@ export interface MoveResult {
   position: TilePosition;
   facing: Direction;
   portalTriggered: Portal | null;
+  encounterTriggered: MapEncounter | null;
 }
 
 const DIRECTION_DELTAS: Record<Direction, TilePosition> = {
@@ -44,6 +46,21 @@ export function findNpcAt(
   return (
     map.npcs.find(
       (npc) => npc.position.x === pos.x && npc.position.y === pos.y,
+    ) ?? null
+  );
+}
+
+export function findEncounterAt(
+  map: GameMap,
+  pos: TilePosition,
+  defeatedEncounterIds: readonly string[] = [],
+): MapEncounter | null {
+  return (
+    map.encounters.find(
+      (enc) =>
+        !defeatedEncounterIds.includes(enc.id) &&
+        enc.position.x === pos.x &&
+        enc.position.y === pos.y,
     ) ?? null
   );
 }
@@ -114,11 +131,13 @@ export function findInteractableNpc(
  * 1. Mengecek batas peta
  * 2. Mengecek kolisi tile solid (pohon, rumah, air) dan kolisi NPC
  * 3. Mengecek pemicu portal perpindahan antar peta
+ * 4. Mengecek sentuhan encounter monster yang terlihat di peta
  */
 export function attemptMove(
   map: GameMap,
   currentPosition: TilePosition,
   direction: Direction,
+  defeatedEncounterIds: readonly string[] = [],
 ): MoveResult {
   const delta = DIRECTION_DELTAS[direction];
   const nextPos: TilePosition = {
@@ -133,6 +152,7 @@ export function attemptMove(
       position: currentPosition,
       facing: direction,
       portalTriggered: null,
+      encounterTriggered: null,
     };
   }
 
@@ -144,6 +164,20 @@ export function attemptMove(
       position: { x: portal.targetX, y: portal.targetY },
       facing: direction,
       portalTriggered: portal,
+      encounterTriggered: null,
+    };
+  }
+
+  const encounter = findEncounterAt(map, nextPos, defeatedEncounterIds);
+  if (encounter) {
+    // Karakter tetap berada di posisi aman sebelum tile monster agar saat kabur tidak langsung memicu ulang
+    return {
+      moved: false,
+      mapId: map.id,
+      position: currentPosition,
+      facing: direction,
+      portalTriggered: null,
+      encounterTriggered: encounter,
     };
   }
 
@@ -153,5 +187,6 @@ export function attemptMove(
     position: nextPos,
     facing: direction,
     portalTriggered: null,
+    encounterTriggered: null,
   };
 }

@@ -1,5 +1,5 @@
 import type { NpcEntity, NpcSpriteStyle } from '../types/dialogue';
-import type { Direction, GameMap, TileType } from '../types/map';
+import type { Direction, GameMap, MapEncounter, TileType } from '../types/map';
 import type { Camera } from './Camera';
 
 export const EXPLORATION_VIEWPORT_WIDTH = 320;
@@ -149,6 +149,114 @@ const NPC_PALETTES: Record<NpcSpriteStyle, Record<string, string>> = {
     '8': '#334155', // greaves
   },
 };
+
+const MAP_MONSTER_SPRITES: Record<MapEncounter['spriteId'], readonly string[]> =
+  {
+    slime: [
+      '................',
+      '................',
+      '................',
+      '.....111111.....',
+      '...1122222211...',
+      '..122332222221..',
+      '..123322222221..',
+      '.12222222222221.',
+      '.12244222442221.',
+      '.12245222452221.',
+      '.12222222222221.',
+      '.16622222222661.',
+      '..166666666661..',
+      '...1111111111...',
+      '................',
+      '................',
+    ],
+    goblin_scout: [
+      '................',
+      '....11....11....',
+      '...1221111221...',
+      '....12222221....',
+      '....12422421....',
+      '.....122221.....',
+      '....13333331....',
+      '...1335555331...',
+      '...12.5555.216..',
+      '......5555..66..',
+      '.....155.55.6...',
+      '.....12...21....',
+      '....111...111...',
+      '................',
+      '................',
+      '................',
+    ],
+    corrupted_wolf: [
+      '................',
+      '...11......11...',
+      '...1211111121...',
+      '...1222222221...',
+      '..122422224221..',
+      '..122223322221..',
+      '...1222222221...',
+      '..155222222551..',
+      '.15522222222551.',
+      '..122222222221..',
+      '...1221..1221...',
+      '...121....121...',
+      '...111....111...',
+      '................',
+      '................',
+      '................',
+    ],
+  };
+
+const MAP_MONSTER_PALETTES: Record<
+  MapEncounter['spriteId'],
+  Record<string, string>
+> = {
+  slime: {
+    '1': '#0c4a6e',
+    '2': '#38bdf8',
+    '3': '#bae6fd',
+    '4': '#0f172a',
+    '5': '#ffffff',
+    '6': '#0284c7',
+  },
+  goblin_scout: {
+    '1': '#14532d',
+    '2': '#4ade80',
+    '3': '#78350f',
+    '4': '#dc2626',
+    '5': '#92400e',
+    '6': '#cbd5e1',
+  },
+  corrupted_wolf: {
+    '1': '#1e1b4b',
+    '2': '#581c87',
+    '3': '#f43f5e',
+    '4': '#f0abfc',
+    '5': '#a855f7',
+  },
+};
+
+function drawEncounterPlaceholder(
+  ctx: CanvasRenderingContext2D,
+  encounter: MapEncounter,
+  sx: number,
+  sy: number,
+  elapsedSeconds: number,
+): void {
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.fillRect(sx + 3, sy + 13, 10, 2);
+
+  const bounce = -(Math.floor(elapsedSeconds * 3 + encounter.position.x) % 2);
+  drawPixelSprite(
+    ctx,
+    MAP_MONSTER_SPRITES[encounter.spriteId],
+    MAP_MONSTER_PALETTES[encounter.spriteId],
+    sx,
+    sy,
+    bounce,
+  );
+}
 
 function drawPixelSprite(
   ctx: CanvasRenderingContext2D,
@@ -424,6 +532,7 @@ export class TilemapRenderer {
     player: PlayerRenderState,
     elapsedSeconds: number,
     interactableNpcId: string | null = null,
+    defeatedEncounterIds: readonly string[] = [],
   ): void {
     ctx.imageSmoothingEnabled = false;
 
@@ -458,6 +567,22 @@ export class TilemapRenderer {
           elapsedSeconds,
         );
       }
+    }
+
+    // Gambar monster encounter yang masih aktif di peta
+    for (const encounter of map.encounters) {
+      if (defeatedEncounterIds.includes(encounter.id)) continue;
+      const encScreen = camera.worldToScreen(
+        encounter.position.x * map.tileSize,
+        encounter.position.y * map.tileSize,
+      );
+      drawEncounterPlaceholder(
+        ctx,
+        encounter,
+        encScreen.x,
+        encScreen.y,
+        elapsedSeconds,
+      );
     }
 
     // Urutkan NPC dan pemain berdasarkan posisi Y agar tumpang tindih terlihat natural

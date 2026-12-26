@@ -50,6 +50,23 @@ export const CHAPTER1_DIALOGUES: Record<string, DialogueScript> = {
       },
     ],
   },
+  guild_receptionist_trial_complete: {
+    id: 'guild_receptionist_trial_complete',
+    lines: [
+      {
+        speakerName: 'Aria',
+        speakerTitle: 'Resepsionis Guild',
+        portraitId: 'guild_receptionist',
+        text: 'Luar biasa! Kamu berhasil mengalahkan 3 Slime di Hutan Pinggiran dengan tenang dan penuh strategi!',
+      },
+      {
+        speakerName: 'Aria',
+        speakerTitle: 'Resepsionis Guild',
+        portraitId: 'guild_receptionist',
+        text: 'Selamat! Kamu resmi lulus Ujian Petualang Desa Awal. Kekuatan Chaos Creator-mu mulai bangkit!',
+      },
+    ],
+  },
   village_chief_intro: {
     id: 'village_chief_intro',
     lines: [
@@ -180,11 +197,24 @@ export function resolveNpcDialogue(
   story: StoryState,
 ): DialogueScript | null {
   const trialAccepted = hasStoryFlag(story, STORY_FLAGS.SLIME_TRIAL_ACCEPTED);
+  const trialCompleted = hasStoryFlag(story, STORY_FLAGS.SLIME_TRIAL_COMPLETED);
 
-  if (trialAccepted) {
-    if (npc.id === 'npc_guild_receptionist') {
+  if (npc.id === 'npc_guild_receptionist') {
+    const trialQuest = story.activeQuests.find(
+      (q) => q.questId === 'main_ch1_slime_trial',
+    );
+    const slimesDefeated =
+      trialQuest?.objectiveProgress['defeat_forest_slimes'] ?? 0;
+
+    if (trialCompleted || slimesDefeated >= 3) {
+      return getDialogueById('guild_receptionist_trial_complete');
+    }
+    if (trialAccepted) {
       return getDialogueById('guild_receptionist_trial_active');
     }
+  }
+
+  if (trialAccepted) {
     if (npc.id === 'npc_gate_guard') {
       return getDialogueById('gate_guard_trial_directions');
     }

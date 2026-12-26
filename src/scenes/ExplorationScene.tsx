@@ -43,6 +43,7 @@ export function ExplorationScene() {
   const currentMapId = useGameStore((state) => state.currentMapId);
   const playerPosition = useGameStore((state) => state.playerPosition);
   const playerFacing = useGameStore((state) => state.playerFacing);
+  const playerStats = useGameStore((state) => state.playerStats);
   const setScene = useGameStore((state) => state.setScene);
 
   const currentMap = getMapById(currentMapId);
@@ -169,7 +170,11 @@ export function ExplorationScene() {
           const nextWorldX = result.position.x * nextMap.tileSize;
           const nextWorldY = result.position.y * nextMap.tileSize;
 
-          if (result.portalTriggered) {
+          if (result.encounterTriggered) {
+            pressedDirections.length = 0;
+            stepAnim.active = false;
+            blockedUntil = now + BLOCKED_COOLDOWN_MS;
+          } else if (result.portalTriggered) {
             stepAnim.active = false;
             stepAnim.fromX = nextWorldX;
             stepAnim.fromY = nextWorldY;
@@ -234,6 +239,7 @@ export function ExplorationScene() {
         },
         elapsedSeconds,
         interactableNpc?.id ?? null,
+        state.defeatedEncounterIds,
       );
 
       animationFrameId = window.requestAnimationFrame(loop);
@@ -263,10 +269,15 @@ export function ExplorationScene() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-lg text-emerald-300">
+              HP {playerStats.hp}/{playerStats.maxHp}
+            </span>
+            <span className="text-lg text-sky-300">
+              MP {playerStats.mp}/{playerStats.maxMp}
+            </span>
             <span className="text-lg text-slate-400">
-              Pos: ({playerPosition.x}, {playerPosition.y}) &bull; Arah:{' '}
-              <span className="text-amber-200 uppercase">{playerFacing}</span>
+              Pos: ({playerPosition.x}, {playerPosition.y})
             </span>
             <button
               type="button"

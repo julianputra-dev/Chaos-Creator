@@ -52,4 +52,34 @@ export const outskirtsForestMap: GameMap = {
     },
   ],
   npcs: [],
+  encounters: [
+    {
+      id: 'forest_slime_west',
+      name: 'Slime Liar',
+      spriteId: 'slime',
+      position: { x: 7, y: 9 },
+      monsterIds: ['slime'],
+    },
+    {
+      id: 'forest_slime_north',
+      name: 'Kawanan Slime',
+      spriteId: 'slime',
+      position: { x: 9, y: 5 },
+      monsterIds: ['slime', 'slime'],
+    },
+    {
+      id: 'forest_slime_south',
+      name: 'Slime Rawa',
+      spriteId: 'slime',
+      position: { x: 6, y: 14 },
+      monsterIds: ['slime'],
+    },
+    {
+      id: 'forest_goblin_east',
+      name: 'Goblin Scout',
+      spriteId: 'goblin_scout',
+      position: { x: 18, y: 6 },
+      monsterIds: ['goblin_scout', 'slime'],
+    },
+  ],
 };

@@ -303,20 +303,27 @@ export function executeAction(
     }
   };
 
-  const resolveSingleTarget = (preferredId?: string): Combatant | undefined => {
+  const resolveRandomEnemyTarget = (): Combatant | undefined => {
+    const livingEnemies = nextEnemies.filter((e) => e.alive);
+    if (livingEnemies.length === 0) return undefined;
+    if (livingEnemies.length === 1) return livingEnemies[0];
+    const randomIndex = Math.min(
+      livingEnemies.length - 1,
+      Math.floor(rng() * livingEnemies.length),
+    );
+    return livingEnemies[randomIndex];
+  };
+
+  const resolveSingleTarget = (): Combatant | undefined => {
     if (actor.isPlayer) {
-      if (preferredId) {
-        const explicit = nextEnemies.find((e) => e.id === preferredId && e.alive);
-        if (explicit) return explicit;
-      }
-      return nextEnemies.find((e) => e.alive);
+      return resolveRandomEnemyTarget();
     }
     return nextPlayer.alive ? nextPlayer : undefined;
   };
 
   // --- RESOLVE_ACTION ---
   if (action.type === 'ATTACK') {
-    const target = resolveSingleTarget(action.targetId);
+    const target = resolveSingleTarget();
     if (target) {
       const powerMultiplier = action.enemyPattern?.powerMultiplier ?? 1.0;
       const moveLabel = action.enemyPattern?.name ?? 'serangan biasa';
@@ -487,7 +494,7 @@ export function executeAction(
           kind: skill.isChaosSkill ? 'chaos' : 'damage',
         });
       } else {
-        const target = resolveSingleTarget(action.targetId);
+        const target = resolveSingleTarget();
         if (target) {
           const damage = calculateDamage({
             attackerAtk: nextPlayer.stats.atk,

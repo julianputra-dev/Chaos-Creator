@@ -1,3 +1,4 @@
+import type { MonsterDefinition } from './combat';
 import type { NpcEntity } from './dialogue';
 
 export type TileType = 'grass' | 'path' | 'water' | 'tree' | 'house' | 'portal';
@@ -21,6 +22,14 @@ export interface Portal {
   label: string;
 }
 
+export interface MapEncounter {
+  id: string;
+  name: string;
+  spriteId: MonsterDefinition['spriteId'];
+  position: TilePosition;
+  monsterIds: readonly string[];
+}
+
 export interface GameMap {
   id: MapId;
   name: string;
@@ -32,6 +41,7 @@ export interface GameMap {
   tiles: readonly (readonly TileType[])[];
   portals: readonly Portal[];
   npcs: readonly NpcEntity[];
+  encounters: readonly MapEncounter[];
 }
 
 export const SOLID_TILES: ReadonlySet<TileType> = new Set<TileType>([
