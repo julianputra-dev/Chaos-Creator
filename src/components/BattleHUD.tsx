@@ -31,6 +31,8 @@ function getLogColorClass(kind: CombatLogEntry['kind']): string {
 }
 
 export function BattleHUD({ battle }: BattleHUDProps) {
+  const selectedTargetId = useBattleStore((state) => state.selectedTargetId);
+  const selectTarget = useBattleStore((state) => state.selectTarget);
   const performPlayerAction = useBattleStore(
     (state) => state.performPlayerAction,
   );
@@ -140,31 +142,36 @@ export function BattleHUD({ battle }: BattleHUDProps) {
           </div>
         </div>
 
-        {/* Daftar Musuh (Target serangan & skill tunggal bersifat acak) */}
+        {/* Daftar Target Musuh */}
         <div className="border-t border-slate-700 pt-2 space-y-1.5">
           <p className="font-pixel text-[10px] text-slate-400">
-            DAFTAR MUSUH (TARGET ACAK)
+            TARGET MUSUH (KLIK UNTUK PILIH)
           </p>
           <div className="space-y-1.5">
             {enemies.map((enemy) => {
+              const isSelected = selectedTargetId === enemy.id && enemy.alive;
               const isActive =
                 battle.phase === 'AWAITING_ACTION' &&
                 battle.activeUnitId === enemy.id;
               const enemyHpPct = getPercent(enemy.stats.hp, enemy.stats.maxHp);
 
               return (
-                <div
+                <button
                   key={enemy.id}
-                  className={`w-full px-2.5 py-1.5 border-2 ${
+                  type="button"
+                  disabled={!enemy.alive}
+                  onClick={() => selectTarget(enemy.id)}
+                  className={`w-full text-left px-2.5 py-1.5 border-2 transition-colors ${
                     !enemy.alive
-                      ? 'bg-slate-900/50 border-slate-800 text-slate-600 line-through'
-                      : isActive
-                        ? 'bg-rose-950/60 border-rose-400 text-slate-100'
-                        : 'bg-slate-900/80 border-slate-700 text-slate-200'
+                      ? 'bg-slate-900/50 border-slate-800 text-slate-600 line-through cursor-not-allowed'
+                      : isSelected
+                        ? 'bg-violet-950/80 border-amber-300 text-slate-100 cursor-pointer'
+                        : 'bg-slate-900/80 border-slate-700 hover:border-slate-400 text-slate-200 cursor-pointer'
                   }`}
                 >
                   <div className="flex items-center justify-between text-lg leading-tight">
                     <span>
+                      {isSelected ? '▶ ' : ''}
                       {enemy.name}
                       {enemy.isDefending && enemy.alive ? ' [DEF]' : ''}
                       {isActive ? ' • Giliran' : ''}
@@ -181,7 +188,7 @@ export function BattleHUD({ battle }: BattleHUDProps) {
                       style={{ width: `${enemyHpPct}%` }}
                     />
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>

@@ -147,6 +147,7 @@ function drawScaledMatrix(
 export function renderBattleArena(
   ctx: CanvasRenderingContext2D,
   battle: BattleState,
+  selectedTargetId: string | null,
   elapsedSeconds: number,
 ): void {
   ctx.imageSmoothingEnabled = false;
@@ -233,6 +234,7 @@ export function renderBattleArena(
     const def = getMonsterDefinition(enemy.definitionId);
     const isEnemyTurn =
       battle.phase === 'AWAITING_ACTION' && battle.activeUnitId === enemy.id;
+    const isSelected = selectedTargetId === enemy.id;
 
     // Lingkaran penanda giliran aktif musuh
     if (isEnemyTurn) {
@@ -259,6 +261,17 @@ export function renderBattleArena(
       ctx.strokeStyle = '#60a5fa';
       ctx.lineWidth = 1;
       ctx.strokeRect(slot.x + 1, slot.y - 1, 30, 27);
+    }
+
+    // Panah target kuning di atas musuh yang dipilih
+    if (isSelected && battle.phase === 'AWAITING_ACTION') {
+      const arrowY = slot.y - 10 + (Math.floor(elapsedSeconds * 5) % 2);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(slot.x + 12, arrowY, 8, 6);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(slot.x + 13, arrowY + 1, 6, 2);
+      ctx.fillRect(slot.x + 14, arrowY + 3, 4, 1);
+      ctx.fillRect(slot.x + 15, arrowY + 4, 2, 1);
     }
   });
 }

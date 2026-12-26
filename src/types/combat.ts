@@ -1,3 +1,5 @@
+import type { EquippedItems, InventoryEntry, LootDropEntry } from './item';
+
 export type BattlePhase =
   | 'INIT'
   | 'TURN_START'
@@ -8,7 +10,7 @@ export type BattlePhase =
   | 'DEFEAT'
   | 'FLED';
 
-export type BattleActionType = 'ATTACK' | 'SKILL' | 'DEFEND' | 'FLEE';
+export type BattleActionType = 'ATTACK' | 'SKILL' | 'ITEM' | 'DEFEND' | 'FLEE';
 
 export type SkillTargetType = 'single_enemy' | 'all_enemies' | 'self';
 
@@ -53,6 +55,7 @@ export interface MonsterDefinition {
   stats: CombatStats;
   expReward: number;
   goldReward: number;
+  lootTable: readonly LootDropEntry[];
   spriteId: 'slime' | 'goblin_scout' | 'corrupted_wolf';
   aiPattern: readonly MonsterActionPattern[];
 }
@@ -74,6 +77,7 @@ export interface BattleAction {
   type: BattleActionType;
   targetId?: string;
   skillId?: string;
+  itemId?: string;
   /** Khusus pola skill monster dari MonsterActionPattern */
   enemyPattern?: MonsterActionPattern;
 }
@@ -89,6 +93,7 @@ export interface BattleRewards {
   exp: number;
   gold: number;
   defeatedMonsterIds: readonly string[];
+  droppedItems: readonly InventoryEntry[];
 }
 
 export interface BattleState {
@@ -96,6 +101,7 @@ export interface BattleState {
   turnNumber: number;
   player: Combatant;
   enemies: readonly Combatant[];
+  inventory: readonly InventoryEntry[];
   turnOrder: readonly string[];
   activeTurnIndex: number;
   activeUnitId: string | null;
@@ -107,6 +113,8 @@ export interface PlayerBattleInput {
   id?: string;
   name: string;
   stats: CombatStats;
+  equipped?: EquippedItems;
+  inventory?: readonly InventoryEntry[];
   chaosGauge?: number;
   maxChaosGauge?: number;
 }

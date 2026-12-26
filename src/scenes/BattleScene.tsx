@@ -53,7 +53,12 @@ export function BattleScene() {
       const state = useBattleStore.getState();
       if (state.battle) {
         const elapsedSeconds = (now - startTime) / 1000;
-        renderBattleArena(ctx, state.battle, elapsedSeconds);
+        renderBattleArena(
+          ctx,
+          state.battle,
+          state.selectedTargetId,
+          elapsedSeconds,
+        );
       }
       animationFrameId = window.requestAnimationFrame(loop);
     };

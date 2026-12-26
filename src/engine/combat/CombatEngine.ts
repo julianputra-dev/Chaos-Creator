@@ -1,3 +1,4 @@
+import { getItemDefinition } from '../../data/items';
 import { getMonsterDefinition } from '../../data/monsters';
 import { getSkillDefinition } from '../../data/skills';
 import type {
@@ -9,6 +10,12 @@ import type {
   PlayerBattleInput,
   SkillDefinition,
 } from '../../types/combat';
+import type { InventoryEntry } from '../../types/item';
+import { calculateEffectiveStats } from '../progression/equipmentStats';
+import {
+  addItemToInventory,
+  useConsumableOnStats,
+} from '../progression/inventory';
 import {
   calculateDamage,
   calculateFleeChance,
@@ -79,28 +86,42 @@ export function canUseSkill(
   );
 }
 
-function calculateBattleRewards(enemies: readonly Combatant[]): BattleRewards {
+function calculateBattleRewards(
+  enemies: readonly Combatant[],
+  rng: () => number,
+): BattleRewards {
   let exp = 0;
   let gold = 0;
   const defeatedMonsterIds: string[] = [];
+  let droppedItems: InventoryEntry[] = [];
 
   for (const enemy of enemies) {
     const def = getMonsterDefinition(enemy.definitionId);
     exp += def.expReward;
     gold += def.goldReward;
     defeatedMonsterIds.push(def.id);
+
+    for (const drop of def.lootTable) {
+      if (rng() < drop.chance) {
+        droppedItems = addItemToInventory(
+          droppedItems,
+          drop.itemId,
+          drop.quantity ?? 1,
+        );
+      }
+    }
   }
 
-  return { exp, gold, defeatedMonsterIds };
+  return { exp, gold, defeatedMonsterIds, droppedItems };
 }
 
 function applyDamageToUnit(unit: Combatant, damage: number): Combatant {
   const nextHp = Math.max(0, unit.stats.hp - damage);
   const nextChaos = unit.isPlayer
     ? clampChaosGauge(
-        unit.chaosGauge + CHAOS_GAIN_ON_DAMAGE_TAKEN,
-        unit.maxChaosGauge,
-      )
+      unit.chaosGauge + CHAOS_GAIN_ON_DAMAGE_TAKEN,
+      unit.maxChaosGauge,
+    )
     : unit.chaosGauge;
 
   return {
@@ -193,19 +214,23 @@ export function createBattle(
     throw new Error('Pertarungan membutuhkan minimal 1 monster.');
   }
 
+  const effectivePlayerStats = playerInput.equipped
+    ? calculateEffectiveStats(playerInput.stats, playerInput.equipped)
+    : { ...playerInput.stats };
+
   const player: Combatant = {
     id: playerInput.id ?? DEFAULT_PLAYER_ID,
     definitionId: 'protagonist',
     name: playerInput.name,
     isPlayer: true,
-    stats: { ...playerInput.stats },
+    stats: effectivePlayerStats,
     chaosGauge: clampChaosGauge(
       playerInput.chaosGauge ?? 0,
       playerInput.maxChaosGauge ?? 100,
     ),
     maxChaosGauge: playerInput.maxChaosGauge ?? 100,
     isDefending: false,
-    alive: playerInput.stats.hp > 0,
+    alive: effectivePlayerStats.hp > 0,
   };
 
   // Hitung jumlah duplikat monster agar nama seperti "Slime A", "Slime B" mudah dibaca
@@ -244,6 +269,7 @@ export function createBattle(
     turnNumber: 1,
     player,
     enemies,
+    inventory: (playerInput.inventory ?? []).map((entry) => ({ ...entry })),
     turnOrder,
     activeTurnIndex: 0,
     activeUnitId: firstUnitId,
@@ -288,6 +314,9 @@ export function executeAction(
 
   let nextPlayer = cloneCombatant(state.player);
   let nextEnemies = state.enemies.map(cloneCombatant);
+  let nextInventory: InventoryEntry[] = state.inventory.map((entry) => ({
+    ...entry,
+  }));
   const nextLog: CombatLogEntry[] = [...state.log];
 
   const actor = findUnitById(nextPlayer, nextEnemies, action.actorId);
@@ -303,27 +332,20 @@ export function executeAction(
     }
   };
 
-  const resolveRandomEnemyTarget = (): Combatant | undefined => {
-    const livingEnemies = nextEnemies.filter((e) => e.alive);
-    if (livingEnemies.length === 0) return undefined;
-    if (livingEnemies.length === 1) return livingEnemies[0];
-    const randomIndex = Math.min(
-      livingEnemies.length - 1,
-      Math.floor(rng() * livingEnemies.length),
-    );
-    return livingEnemies[randomIndex];
-  };
-
-  const resolveSingleTarget = (): Combatant | undefined => {
+  const resolveSingleTarget = (preferredId?: string): Combatant | undefined => {
     if (actor.isPlayer) {
-      return resolveRandomEnemyTarget();
+      if (preferredId) {
+        const explicit = nextEnemies.find((e) => e.id === preferredId && e.alive);
+        if (explicit) return explicit;
+      }
+      return nextEnemies.find((e) => e.alive);
     }
     return nextPlayer.alive ? nextPlayer : undefined;
   };
 
   // --- RESOLVE_ACTION ---
   if (action.type === 'ATTACK') {
-    const target = resolveSingleTarget();
+    const target = resolveSingleTarget(action.targetId);
     if (target) {
       const powerMultiplier = action.enemyPattern?.powerMultiplier ?? 1.0;
       const moveLabel = action.enemyPattern?.name ?? 'serangan biasa';
@@ -361,6 +383,46 @@ export function executeAction(
         kind: 'damage',
       });
     }
+  } else if (action.type === 'ITEM') {
+    if (!actor.isPlayer) {
+      throw new Error('Hanya protagonis yang dapat menggunakan aksi ITEM.');
+    }
+    if (!action.itemId) {
+      throw new Error('itemId wajib diisi saat menggunakan aksi ITEM.');
+    }
+
+    const item = getItemDefinition(action.itemId);
+    const useResult = useConsumableOnStats(
+      nextPlayer.stats,
+      nextInventory,
+      action.itemId,
+    );
+
+    nextPlayer = {
+      ...nextPlayer,
+      stats: useResult.stats,
+    };
+    nextInventory = useResult.inventory;
+
+    const restoredParts: string[] = [];
+    if (useResult.hpRestored > 0) {
+      restoredParts.push(`${useResult.hpRestored} HP`);
+    }
+    if (useResult.mpRestored > 0) {
+      restoredParts.push(`${useResult.mpRestored} MP`);
+    }
+
+    const effectText =
+      restoredParts.length > 0
+        ? `memulihkan ${restoredParts.join(' & ')}`
+        : 'tetapi HP/MP sudah penuh';
+
+    nextLog.push({
+      turn: state.turnNumber,
+      actorName: nextPlayer.name,
+      message: `${nextPlayer.name} menggunakan ${item.name} dan ${effectText}!`,
+      kind: 'heal',
+    });
   } else if (action.type === 'DEFEND') {
     const recoveredMp = Math.min(
       actor.stats.maxMp,
@@ -368,9 +430,9 @@ export function executeAction(
     );
     const nextChaos = actor.isPlayer
       ? clampChaosGauge(
-          actor.chaosGauge + CHAOS_GAIN_ON_DEFEND,
-          actor.maxChaosGauge,
-        )
+        actor.chaosGauge + CHAOS_GAIN_ON_DEFEND,
+        actor.maxChaosGauge,
+      )
       : actor.chaosGauge;
 
     updateActor({
@@ -401,7 +463,7 @@ export function executeAction(
     const avgEnemySpd =
       livingEnemies.length > 0
         ? livingEnemies.reduce((sum, e) => sum + e.stats.spd, 0) /
-          livingEnemies.length
+        livingEnemies.length
         : 0;
     const fleeChance = calculateFleeChance(nextPlayer.stats.spd, avgEnemySpd);
 
@@ -418,6 +480,7 @@ export function executeAction(
         phase: 'FLED',
         player: nextPlayer,
         enemies: nextEnemies,
+        inventory: nextInventory,
         activeUnitId: null,
         log: nextLog,
       };
@@ -494,7 +557,7 @@ export function executeAction(
           kind: skill.isChaosSkill ? 'chaos' : 'damage',
         });
       } else {
-        const target = resolveSingleTarget();
+        const target = resolveSingleTarget(action.targetId);
         if (target) {
           const damage = calculateDamage({
             attackerAtk: nextPlayer.stats.atk,
@@ -543,11 +606,18 @@ export function executeAction(
   // --- CHECK_END ---
   const allEnemiesDefeated = nextEnemies.every((e) => !e.alive);
   if (allEnemiesDefeated) {
-    const rewards = calculateBattleRewards(nextEnemies);
+    const rewards = calculateBattleRewards(nextEnemies, rng);
+    const lootSummary =
+      rewards.droppedItems.length > 0
+        ? ` Loot: ${rewards.droppedItems
+            .map((d) => `${getItemDefinition(d.itemId).name} x${d.quantity}`)
+            .join(', ')}.`
+        : '';
+
     nextLog.push({
       turn: state.turnNumber,
       actorName: 'Sistem',
-      message: `Menang! Memperoleh ${rewards.exp} EXP dan ${rewards.gold} Gold.`,
+      message: `Menang! Memperoleh ${rewards.exp} EXP dan ${rewards.gold} Gold.${lootSummary}`,
       kind: 'system',
     });
 
@@ -556,6 +626,7 @@ export function executeAction(
       phase: 'VICTORY',
       player: nextPlayer,
       enemies: nextEnemies,
+      inventory: nextInventory,
       activeUnitId: null,
       log: nextLog,
       rewards,
@@ -575,6 +646,7 @@ export function executeAction(
       phase: 'DEFEAT',
       player: nextPlayer,
       enemies: nextEnemies,
+      inventory: nextInventory,
       activeUnitId: null,
       log: nextLog,
     };
@@ -586,6 +658,7 @@ export function executeAction(
     phase: 'CHECK_END',
     player: nextPlayer,
     enemies: nextEnemies,
+    inventory: nextInventory,
     log: nextLog,
   });
 }

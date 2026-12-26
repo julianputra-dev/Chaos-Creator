@@ -50,6 +50,30 @@ export const SKILLS: Readonly<Record<string, SkillDefinition>> = {
     powerMultiplier: 2.4,
     chaosGainOnUse: 0,
   },
+  crimson_cleave: {
+    id: 'crimson_cleave',
+    name: 'Crimson Cleave',
+    description:
+      'Terbuka di Level 2! Tebasan melingkar yang mengenai seluruh musuh (1.35x ATK).',
+    mpCost: 10,
+    chaosCost: 0,
+    isChaosSkill: false,
+    targetType: 'all_enemies',
+    powerMultiplier: 1.35,
+    chaosGainOnUse: 15,
+  },
+  arcane_surge: {
+    id: 'arcane_surge',
+    name: 'Arcane Surge',
+    description:
+      'Terbuka di Level 3! Ledakan energi terkonsentrasi (2.15x ATK) dan mengisi Chaos Gauge.',
+    mpCost: 12,
+    chaosCost: 0,
+    isChaosSkill: false,
+    targetType: 'single_enemy',
+    powerMultiplier: 2.15,
+    chaosGainOnUse: 20,
+  },
 };
 
 export const STARTER_SKILL_IDS: readonly string[] = [

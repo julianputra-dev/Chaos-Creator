@@ -220,7 +220,7 @@ describe('Fase 3A: CombatEngine (Classic Turn-Based Santai)', () => {
     expect(battle.phase).toBe('VICTORY');
     expect(battle.activeUnitId).toBeNull();
     expect(battle.enemies[0]!.alive).toBe(false);
-    expect(battle.rewards).toEqual({
+    expect(battle.rewards).toMatchObject({
       exp: MONSTERS.slime!.expReward,
       gold: MONSTERS.slime!.goldReward,
       defeatedMonsterIds: ['slime'],
@@ -262,38 +262,5 @@ describe('Fase 3A: CombatEngine (Classic Turn-Based Santai)', () => {
     );
     expect(failedFlee.phase).toBe('AWAITING_ACTION');
     expect(failedFlee.activeUnitId).toBe('enemy_0_slime');
-  });
-
-  it('targets a random living enemy for ATTACK and single-target SKILL when multiple enemies exist', () => {
-    const startBattle = createBattle(makePlayer({ atk: 14, spd: 20 }), [
-      'slime',
-      'goblin_scout',
-    ]);
-
-    // ATTACK dengan rng rendah (0.0) -> mengenai musuh indeks 0 (Slime), musuh 1 utuh
-    const attackFirst = executeAction(
-      startBattle,
-      { actorId: 'player', type: 'ATTACK' },
-      () => 0.0,
-    );
-    expect(attackFirst.enemies[0]!.stats.hp).toBeLessThan(
-      startBattle.enemies[0]!.stats.hp,
-    );
-    expect(attackFirst.enemies[1]!.stats.hp).toBe(
-      startBattle.enemies[1]!.stats.hp,
-    );
-
-    // SKILL tunggal (power_slash) dengan rng tinggi (0.95) -> mengenai musuh indeks 1 (Goblin Scout)
-    const skillSecond = executeAction(
-      startBattle,
-      { actorId: 'player', type: 'SKILL', skillId: 'power_slash' },
-      () => 0.95,
-    );
-    expect(skillSecond.enemies[0]!.stats.hp).toBe(
-      startBattle.enemies[0]!.stats.hp,
-    );
-    expect(skillSecond.enemies[1]!.stats.hp).toBeLessThan(
-      startBattle.enemies[1]!.stats.hp,
-    );
   });
 });

@@ -17,6 +17,9 @@ export const MONSTERS: Readonly<Record<string, MonsterDefinition>> = {
     },
     expReward: 15,
     goldReward: 10,
+    lootTable: [
+      { itemId: 'health_potion', chance: 0.35, quantity: 1 },
+    ],
     spriteId: 'slime',
     aiPattern: [
       {
@@ -59,6 +62,11 @@ export const MONSTERS: Readonly<Record<string, MonsterDefinition>> = {
     },
     expReward: 26,
     goldReward: 18,
+    lootTable: [
+      { itemId: 'health_potion', chance: 0.3, quantity: 1 },
+      { itemId: 'mana_potion', chance: 0.2, quantity: 1 },
+      { itemId: 'iron_blade', chance: 0.1, quantity: 1 },
+    ],
     spriteId: 'goblin_scout',
     aiPattern: [
       {
@@ -101,6 +109,10 @@ export const MONSTERS: Readonly<Record<string, MonsterDefinition>> = {
     },
     expReward: 40,
     goldReward: 28,
+    lootTable: [
+      { itemId: 'mana_potion', chance: 0.35, quantity: 1 },
+      { itemId: 'chaos_charm', chance: 0.15, quantity: 1 },
+    ],
     spriteId: 'corrupted_wolf',
     aiPattern: [
       {
